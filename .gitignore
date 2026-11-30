@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+backend/data/*.sqlite3
+backend/data/*.sqlite3-*
+apps/dashboard/node_modules/
+apps/dashboard/dist/
+apps/dashboard/*.tsbuildinfo

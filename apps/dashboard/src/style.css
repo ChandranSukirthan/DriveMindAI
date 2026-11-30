@@ -1,0 +1,7 @@
+:root { font-family: system-ui, sans-serif; color: #e7edf6; background: #101827; }
+body { margin: 0; } main { max-width: 850px; margin: 2rem auto; padding: 1rem; }
+header { display: flex; align-items: center; justify-content: space-between; }
+header span { color: #9fd7bf; } .panel { background: #1c293a; padding: 1.5rem; border-radius: 12px; }
+.controls { display: flex; flex-wrap: wrap; gap: .75rem; } button { padding: .7rem 1rem; border: 0; border-radius: 6px; cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; } dl { display: grid; grid-template-columns: 130px 1fr; gap: .7rem; margin-top: 2rem; }
+dt { color: #acc0d3; } dd { margin: 0; font-variant-numeric: tabular-nums; } .error { color: #ffaaa3; }
