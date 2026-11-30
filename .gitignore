@@ -7,3 +7,4 @@ backend/data/*.sqlite3-*
 apps/dashboard/node_modules/
 apps/dashboard/dist/
 apps/dashboard/*.tsbuildinfo
+maps/osrm/

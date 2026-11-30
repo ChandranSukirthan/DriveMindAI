@@ -32,6 +32,9 @@ class Session(BaseModel):
     source: str = "simulated"
     perception_certain: bool = False
     road_clear: bool = False
+    route_id: str | None = None
+    remaining_distance_m: float | None = None
+    remaining_duration_s: float | None = None
     updated_at: datetime
 
 

@@ -8,8 +8,19 @@ services:
     environment:
       DATABASE_PATH: /app/data/sessions.sqlite3
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      ROUTING_PROVIDER: ${ROUTING_PROVIDER:-mock}
+      OSRM_URL: http://osrm:5000
     volumes:
       - backend-data:/app/data
+
+  osrm:
+    profiles: ["osrm"]
+    image: ghcr.io/project-osrm/osrm-backend:v26.7.3-debian
+    command: osrm-routed --algorithm mld /data/colombo.osrm
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - ./maps/osrm:/data:ro
 
 volumes:
   backend-data:

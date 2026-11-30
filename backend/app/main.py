@@ -4,15 +4,22 @@ import asyncio
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from .models.session import CreateSession, Session, Telemetry
+from .models.session import CreateSession, Session, SessionState, Telemetry
+from .models.navigation import Location, Route, RoutePlanRequest
+from .services.navigation import (Geocoder, MockGeocoder, MockRouter, NoRouteError,
+                                  OsrmRouter, Router, RoutingUnavailable)
 from .services.sessions import InvalidTransition, SessionStore
 
 
-def create_app(db_path: str | None = None) -> FastAPI:
+def create_app(db_path: str | None = None, router: Router | None = None,
+               geocoder: Geocoder | None = None) -> FastAPI:
     store = SessionStore(db_path or os.getenv("DATABASE_PATH", "backend/data/sessions.sqlite3"))
+    route_provider = router or (OsrmRouter(os.getenv("OSRM_URL", "http://localhost:5000"))
+        if os.getenv("ROUTING_PROVIDER", "mock") == "osrm" else MockRouter())
+    location_provider = geocoder or MockGeocoder()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -40,6 +47,35 @@ def create_app(db_path: str | None = None) -> FastAPI:
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/locations/search", response_model=list[Location])
+    def search_locations(q: str = Query(min_length=2, max_length=80)) -> list[Location]:
+        return location_provider.search(q.strip())[:20]
+
+    @app.post("/api/routes/plan", response_model=Route, status_code=201)
+    def plan_route(request: RoutePlanRequest) -> Route:
+        session = store.get(request.session_id)
+        if session is None:
+            raise HTTPException(404, "Session not found")
+        if session.state not in {SessionState.READY, SessionState.PAUSED}:
+            raise HTTPException(409, "Plan a route before starting or while paused")
+        if not (5.7 <= session.latitude <= 10.1 and 79.5 <= session.longitude <= 82.2):
+            raise HTTPException(422, "Session start is outside the Sri Lanka routing region")
+        try:
+            destination = (request.destination_longitude, request.destination_latitude)
+            result = route_provider.plan((session.longitude, session.latitude), destination)
+        except NoRouteError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except RoutingUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        return store.save_route(session.id, destination, result)
+
+    @app.get("/api/routes/{route_id}", response_model=Route)
+    def get_route(route_id: str) -> Route:
+        route = store.get_route(route_id)
+        if route is None:
+            raise HTTPException(404, "Route not found")
+        return route
 
     @app.post("/api/sessions", response_model=Session, status_code=201)
     def create_session(request: CreateSession) -> Session:
