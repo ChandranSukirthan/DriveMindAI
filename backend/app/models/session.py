@@ -3,6 +3,7 @@
 from datetime import datetime
 from enum import Enum
 from pydantic import BaseModel, Field
+from simulation.models import SimulatorTelemetry
 
 
 class SessionState(str, Enum):
@@ -41,3 +42,4 @@ class Session(BaseModel):
 class Telemetry(BaseModel):
     type: str = "telemetry"
     session: Session
+    simulator: SimulatorTelemetry | None = None

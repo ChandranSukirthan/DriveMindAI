@@ -14,7 +14,7 @@ are not connected.
 - `agents`: reserved for high-level workflows
 - `perception`: reserved for simulated perception
 - `planning`: reserved for deterministic planning and safety rules
-- `simulation`: reserved for CARLA and SUMO adapters
+- `simulation`: CARLA 0.9.16 and mock adapters, sensor models, waypoint PID; SUMO reserved
 - `maps`: optional local Sri Lankan OSM extracts (generated data ignored by Git)
 - `docs`: documentation
 
@@ -102,6 +102,14 @@ the shell (or `.env`) to enable local routing inside Compose. For a host-run
 backend, set `OSRM_URL=http://localhost:5000`. The test bounding box can be
 changed with `-BoundingBox 'west,south,east,north'`. More details and source
 links are in [docs/maps.md](docs/maps.md).
+
+## CARLA simulator (optional)
+
+The default backend remains in mock mode. To run a CARLA 0.9.16 server and
+matching Python client, follow [docs/carla.md](docs/carla.md). The simulator
+API supports connect, world load, spawn, manual control, waypoint PID, and
+emergency stop. Simulator pose, velocity, GNSS, IMU, and camera frame IDs are
+included in `WS /ws/sessions/{id}` telemetry after a vehicle is spawned.
 
 ## Test and build
 

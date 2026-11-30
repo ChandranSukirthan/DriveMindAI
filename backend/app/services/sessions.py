@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from ..models.navigation import Route
 from ..models.session import CreateSession, Session, SessionState
+from simulation.models import SimulatorTelemetry
 from .navigation import RouteResult
 from .route_geometry import position_on_route
 
@@ -30,6 +31,9 @@ class SessionStore:
             longitude REAL NOT NULL, heading_degrees REAL NOT NULL,
             speed_kmh REAL NOT NULL, target_speed_kmh REAL NOT NULL,
             updated_at TEXT NOT NULL)""")
+        columns = {row["name"] for row in self._db.execute("PRAGMA table_info(sessions)")}
+        if "source" not in columns:
+            self._db.execute("ALTER TABLE sessions ADD COLUMN source TEXT NOT NULL DEFAULT 'simulated'")
         self._db.execute("""CREATE TABLE IF NOT EXISTS routes (
             id TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE,
             coordinates TEXT NOT NULL, distance_m REAL NOT NULL,
@@ -109,11 +113,57 @@ class SessionStore:
             self._save(session)
             return session
 
-    def advance(self, elapsed_seconds: float) -> None:
+    def emergency_stop(self, session_id: str) -> Session | None:
+        with self._lock:
+            session = self.get(session_id)
+            if session is None:
+                return None
+            session.state = SessionState.STOPPED
+            session.speed_kmh = 0
+            session.updated_at = datetime.now(timezone.utc)
+            self._save(session)
+            return session
+
+    def update_from_simulator(self, session_id: str, telemetry: SimulatorTelemetry) -> None:
+        with self._lock:
+            session = self.get(session_id)
+            if session is None:
+                return
+            session.source = telemetry.source
+            if telemetry.gnss is not None:
+                session.latitude = telemetry.gnss.latitude
+                session.longitude = telemetry.gnss.longitude
+            if telemetry.pose is not None:
+                session.heading_degrees = telemetry.pose.yaw_degrees % 360
+            session.speed_kmh = 0 if telemetry.emergency_stopped else telemetry.speed_kmh
+            if telemetry.emergency_stopped:
+                session.state = SessionState.STOPPED
+            session.updated_at = datetime.now(timezone.utc)
+            self._save(session)
+
+    def mark_error(self, session_id: str) -> None:
+        with self._lock:
+            session = self.get(session_id)
+            if session is not None:
+                session.state = SessionState.ERROR
+                session.speed_kmh = 0
+                self._save(session)
+
+    def mark_arrived(self, session_id: str) -> None:
+        with self._lock:
+            session = self.get(session_id)
+            if session is not None and session.state == SessionState.RUNNING:
+                session.state = SessionState.ARRIVED
+                session.speed_kmh = 0
+                self._save(session)
+
+    def advance(self, elapsed_seconds: float, excluded_session_ids: set[str] | None = None) -> None:
         """Advance running mock vehicles eastward; never infer road clearance."""
         with self._lock:
             rows = self._db.execute("SELECT * FROM sessions WHERE state = ?", (SessionState.RUNNING.value,)).fetchall()
             for row in rows:
+                if row["id"] in (excluded_session_ids or set()):
+                    continue
                 session = Session.model_validate(dict(row))
                 session.speed_kmh = session.target_speed_kmh
                 metres = session.speed_kmh / 3.6 * elapsed_seconds
@@ -135,9 +185,11 @@ class SessionStore:
                 self._save(session)
 
     def _save(self, session: Session) -> None:
-        self._db.execute("INSERT OR REPLACE INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        self._db.execute("""INSERT OR REPLACE INTO sessions
+            (id, state, latitude, longitude, heading_degrees, speed_kmh,
+             target_speed_kmh, updated_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                          (session.id, session.state.value, session.latitude,
                           session.longitude, session.heading_degrees,
                           session.speed_kmh, session.target_speed_kmh,
-                          session.updated_at.isoformat()))
+                          session.updated_at.isoformat(), session.source))
         self._db.commit()
